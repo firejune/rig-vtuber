@@ -81,8 +81,8 @@ async function main(): Promise<void> {
 
   const renderer = new WebGLRenderer();
   await renderer.init({
-    width: window.innerWidth,
-    height: window.innerHeight,
+    width: stageEl.clientWidth,
+    height: stageEl.clientHeight,
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     autoDensity: true,
     antialias: true,
@@ -101,8 +101,8 @@ async function main(): Promise<void> {
   const bounds = rig.bounds() ?? { x: -350, y: -250, width: 700, height: 950 };
 
   function layout(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = Math.max(1, stageEl.clientWidth);
+    const h = Math.max(1, stageEl.clientHeight);
     renderer.resize(w, h);
     const scale = Math.min((w * 0.88) / Math.max(1, bounds.width), (h * 0.88) / Math.max(1, bounds.height));
     rig.scale.set(scale);
@@ -125,8 +125,9 @@ async function main(): Promise<void> {
 
   window.addEventListener('pointermove', (event) => {
     if (tracker) return;
-    const fx = (event.clientX / window.innerWidth) * 2 - 1;
-    const fy = 1 - (event.clientY / window.innerHeight) * 2;
+    const rect = stageEl.getBoundingClientRect();
+    const fx = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
+    const fy = Math.max(-1, Math.min(1, 1 - ((event.clientY - rect.top) / rect.height) * 2));
     dials.setTarget({ headX: fx, headY: fy, roll: -fx * fy, gazeX: fx, gazeY: fy });
   });
   document.addEventListener('pointerleave', () => {

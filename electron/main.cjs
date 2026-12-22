@@ -33,8 +33,8 @@ app.whenReady().then(() => {
   }
 
   const win = new BrowserWindow({
-    width: 900,
-    height: 1000,
+    width: 1180,
+    height: 980,
     backgroundColor: '#20232a',
     show: !smokeOut,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true },
