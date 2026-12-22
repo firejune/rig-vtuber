@@ -99,3 +99,68 @@ export function toRequest(
     gazeY: clampUnit(gaze.up / ranges.gaze),
   };
 }
+
+/** Expression strengths, each 0..1. "Left" and "Right" are the subject's own sides. */
+export interface Expressions {
+  blinkLeft: number;
+  blinkRight: number;
+  mouthOpen: number;
+  smile: number;
+  browUp: number;
+  pucker: number;
+  cheekPuff: number;
+  /** Not a blendshape: read from mouth-area colour, see `tongueScore`. */
+  tongue: number;
+}
+
+export const ZERO_EXPRESSIONS: Expressions = {
+  blinkLeft: 0, blinkRight: 0, mouthOpen: 0, smile: 0, browUp: 0, pucker: 0, cheekPuff: 0, tongue: 0,
+};
+
+/** Strength at which an expression counts as detected. */
+export const EXPRESSION_THRESHOLDS: Expressions = {
+  blinkLeft: 0.5, blinkRight: 0.5, mouthOpen: 0.3, smile: 0.5, browUp: 0.5, pucker: 0.6, cheekPuff: 0.5, tongue: 0.5,
+};
+
+export function expressionsFromBlendshapes(
+  categories: readonly { categoryName: string; score: number }[],
+  tongue = 0,
+): Expressions {
+  const s: Record<string, number> = {};
+  for (const c of categories) s[c.categoryName] = c.score;
+  const v = (name: string) => s[name] ?? 0;
+  return {
+    blinkLeft: v('eyeBlinkLeft'),
+    blinkRight: v('eyeBlinkRight'),
+    mouthOpen: v('jawOpen'),
+    smile: (v('mouthSmileLeft') + v('mouthSmileRight')) / 2,
+    browUp: Math.max(v('browInnerUp'), (v('browOuterUpLeft') + v('browOuterUpRight')) / 2),
+    pucker: v('mouthPucker'),
+    cheekPuff: v('cheekPuff'),
+    tongue,
+  };
+}
+
+export type Rgb = readonly [number, number, number];
+
+/** Share of red over green in a colour, brightness-normalized. Skin is mildly positive; a tongue is higher. */
+export function redness([r, g, b]: Rgb): number {
+  const sum = r + g + b;
+  return sum > 0 ? (r - g) / sum : 0;
+}
+
+/** Redness the patch below the lower lip must exceed the cheeks by before it starts to count. */
+export const TONGUE_FLOOR = 0.03;
+/** Excess redness, above the floor, that reads as a fully extended tongue. */
+export const TONGUE_SPAN = 0.07;
+
+/**
+ * Tongue-out strength from colour. MediaPipe's blendshapes carry no tongue channel, so this
+ * compares the patch just below the lower lip (covered by an extended tongue) with cheek skin.
+ * It needs an open mouth: a closed mouth scores zero whatever the colours.
+ */
+export function tongueScore(belowLip: Rgb, cheek: Rgb, mouthOpen: number): number {
+  if (!(mouthOpen > 0.1)) return 0;
+  const excess = redness(belowLip) - redness(cheek) - TONGUE_FLOOR;
+  return Math.max(0, Math.min(1, excess / TONGUE_SPAN));
+}

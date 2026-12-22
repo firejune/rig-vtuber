@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import { gazeFromBlendshapes, poseFromMatrix, toRequest, ZERO_POSE } from './face-math.ts';
+import {
+  expressionsFromBlendshapes, gazeFromBlendshapes, poseFromMatrix, tongueScore, toRequest, ZERO_POSE,
+} from './face-math.ts';
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -69,4 +71,32 @@ test('gaze reads the subject\'s left and up from blendshapes', () => {
   expect(g.up).toBeCloseTo(0.3, 6);
   // Mirror: subject looks left -> character looks viewer-left.
   expect(toRequest(ZERO_POSE, g).gazeX).toBeCloseTo(-0.75, 6);
+});
+
+test('expressions read blink, mouth, smile and brows from blendshapes', () => {
+  const e = expressionsFromBlendshapes([
+    { categoryName: 'eyeBlinkLeft', score: 0.9 },
+    { categoryName: 'jawOpen', score: 0.6 },
+    { categoryName: 'mouthSmileLeft', score: 0.4 },
+    { categoryName: 'mouthSmileRight', score: 0.8 },
+    { categoryName: 'browInnerUp', score: 0.2 },
+    { categoryName: 'browOuterUpLeft', score: 0.7 },
+    { categoryName: 'browOuterUpRight', score: 0.7 },
+  ], 0.25);
+  expect(e.blinkLeft).toBeCloseTo(0.9, 6);
+  expect(e.blinkRight).toBe(0);
+  expect(e.mouthOpen).toBeCloseTo(0.6, 6);
+  expect(e.smile).toBeCloseTo(0.6, 6);
+  expect(e.browUp).toBeCloseTo(0.7, 6);
+  expect(e.tongue).toBe(0.25);
+});
+
+test('tongue needs an open mouth and a patch redder than the cheeks', () => {
+  const skin = [200, 160, 140] as const;
+  const tongue = [210, 110, 120] as const;
+  expect(tongueScore(tongue, skin, 0.5)).toBe(1);
+  expect(tongueScore(skin, skin, 0.5)).toBe(0);
+  expect(tongueScore(tongue, skin, 0.05)).toBe(0);
+  // Brightness alone does not move the score.
+  expect(tongueScore([100, 80, 70], skin, 0.5)).toBe(0);
 });

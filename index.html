@@ -10,8 +10,15 @@
   #stage { position: fixed; inset: 0; }
   #stage canvas { display: block; }
   #panel { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 10px; align-items: flex-end; }
-  #preview { width: 160px; height: 120px; border-radius: 6px; background: #111317; object-fit: cover; }
-  #preview.mirror { transform: scaleX(-1); }
+  #camera-view { position: relative; width: 320px; height: 240px; border-radius: 6px; overflow: hidden; background: #111317; }
+  #camera-view.mirror { transform: scaleX(-1); }
+  #preview, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #preview { object-fit: fill; }
+  #expressions { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; align-items: center; }
+  #expressions .bar { height: 8px; border-radius: 4px; background: #343946; overflow: hidden; }
+  #expressions .bar i { display: block; height: 100%; width: 0; background: #7b8496; }
+  #expressions .on { color: #ffe27a; }
+  #expressions .on + .bar i { background: #ffe27a; }
   #controls { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 6px;
     background: rgba(17, 19, 23, 0.85); min-width: 200px; }
   #controls button { font: inherit; color: inherit; background: #343946; border: 0; border-radius: 4px;
@@ -26,12 +33,16 @@
 <body>
 <div id="stage"></div>
 <div id="panel">
-  <video id="preview" class="mirror" muted playsinline></video>
+  <div id="camera-view" class="mirror">
+    <video id="preview" muted playsinline></video>
+    <canvas id="overlay"></canvas>
+  </div>
   <div id="controls">
     <div id="status">모델을 불러오는 중</div>
     <button id="camera" disabled>카메라 켜기</button>
     <button id="neutral" disabled>지금 자세를 정면으로</button>
     <label><input id="mirror" type="checkbox" checked /> 거울처럼 움직이기</label>
+    <div id="expressions"></div>
     <div id="readout"></div>
   </div>
 </div>

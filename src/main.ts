@@ -3,7 +3,10 @@ import { loadModel } from '@rig-c/play';
 import { PixiRig } from '@rig-c/pixi';
 import { readModel } from 'rig-c/core';
 import { FaceDials, readBindings } from './dials.ts';
-import { toRequest, ZERO_POSE, ZERO_REQUEST, type HeadPose } from './face-math.ts';
+import {
+  EXPRESSION_THRESHOLDS, toRequest, ZERO_EXPRESSIONS, ZERO_POSE, ZERO_REQUEST, type Expressions, type HeadPose,
+} from './face-math.ts';
+import { drawOverlay } from './overlay.ts';
 import { startTracker, type FaceReading, type Tracker } from './tracker.ts';
 
 declare global {
@@ -23,6 +26,39 @@ const neutralBtn = $<HTMLButtonElement>('neutral');
 const mirrorBox = $<HTMLInputElement>('mirror');
 const preview = $<HTMLVideoElement>('preview');
 const readout = $('readout');
+const cameraView = $('camera-view');
+const overlay = $<HTMLCanvasElement>('overlay');
+const expressionsEl = $('expressions');
+
+const EXPRESSION_LABELS: Record<keyof Expressions, string> = {
+  blinkLeft: '왼눈 감음',
+  blinkRight: '오른눈 감음',
+  mouthOpen: '입 벌림',
+  tongue: '혀 내밈 (실험)',
+  smile: '미소',
+  browUp: '눈썹 올림',
+  pucker: '입 오므림',
+  cheekPuff: '볼 부풀림',
+};
+const expressionRows = new Map<keyof Expressions, { label: HTMLElement; fill: HTMLElement }>();
+for (const key of Object.keys(EXPRESSION_LABELS) as (keyof Expressions)[]) {
+  const label = document.createElement('span');
+  label.textContent = EXPRESSION_LABELS[key];
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  const fill = document.createElement('i');
+  bar.append(fill);
+  expressionsEl.append(label, bar);
+  expressionRows.set(key, { label, fill });
+}
+
+function showExpressions(values: Expressions): void {
+  for (const [key, row] of expressionRows) {
+    const value = Math.max(0, Math.min(1, values[key]));
+    row.fill.style.width = `${(value * 100).toFixed(0)}%`;
+    row.label.classList.toggle('on', value >= EXPRESSION_THRESHOLDS[key]);
+  }
+}
 
 function setStatus(text: string, error = false): void {
   statusEl.textContent = text;
@@ -100,6 +136,8 @@ async function main(): Promise<void> {
       tracker = null;
       lastReading = null;
       dials.setTarget(ZERO_REQUEST);
+      drawOverlay(overlay, null);
+      showExpressions(ZERO_EXPRESSIONS);
       cameraBtn.textContent = '카메라 켜기';
       neutralBtn.disabled = true;
       setStatus('포인터로 움직이는 중');
@@ -109,6 +147,8 @@ async function main(): Promise<void> {
     setStatus('카메라를 여는 중');
     try {
       tracker = await startTracker(preview, (reading) => {
+        drawOverlay(overlay, reading?.landmarks ?? null);
+        showExpressions(reading?.expressions ?? ZERO_EXPRESSIONS);
         if (!reading) return;
         lastReading = reading;
         lastSeen = performance.now() / 1000;
@@ -125,7 +165,7 @@ async function main(): Promise<void> {
   neutralBtn.addEventListener('click', () => {
     if (lastReading) neutral = { ...lastReading.pose };
   });
-  mirrorBox.addEventListener('change', () => preview.classList.toggle('mirror', mirrorBox.checked));
+  mirrorBox.addEventListener('change', () => cameraView.classList.toggle('mirror', mirrorBox.checked));
 
   let previous = performance.now();
   let renderFps = 0;
