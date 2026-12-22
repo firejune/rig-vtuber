@@ -32,7 +32,9 @@ bun run start
 
 ## 캐릭터
 
-`public/model/`의 모델은 rig-c 사이트의 [head-turn 데모](https://rig-c.org/demos/head-turn/)에서 가져온 컴파일 결과(`skeleton.model.json` · `skeleton.png`)입니다. `rigc build`가 쓴 다른 모델로 바꿔 넣을 수 있고, 위 표의 다이얼 본 이름을 가진 축만 연결됩니다.
+리그가 갖춰야 할 본 · 슬라이더 · 애니메이션 이름은 [docs/RIG-SPEC.md](docs/RIG-SPEC.md)에 있습니다.
+
+`public/model/`의 모델은 rig-c 사이트의 [head-turn 데모](https://rig-c.org/demos/head-turn/)에서 가져온 컴파일 결과(`skeleton.model.json` · `skeleton.png`)입니다. `rigc build`가 쓴 다른 모델로 바꿔 넣을 수 있고, 사양에 맞는 이름을 가진 것만 연결됩니다.
 
 ## 검증
 
