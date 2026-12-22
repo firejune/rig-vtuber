@@ -39,7 +39,7 @@ app.whenReady().then(() => {
     show: !smokeOut,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true },
   });
-  win.loadURL('app://rig/index.html');
+  win.loadURL(`app://rig/index.html${process.argv.includes('--cpu') ? '?delegate=cpu' : ''}`);
 
   if (smokeOut) {
     // Smoke run: wait for the page's ready signal, save one frame, report, quit.
@@ -58,7 +58,8 @@ app.whenReady().then(() => {
         const el = document.getElementById('status');
         for (let i = 0; i < 100 && el.textContent === '카메라를 여는 중'; i++) await new Promise((r) => setTimeout(r, 100));
         await new Promise((r) => setTimeout(r, 1500));
-        return { text: el.textContent, error: el.classList.contains('error') };
+        await new Promise((r) => setTimeout(r, 2500));
+        return { text: el.textContent, error: el.classList.contains('error'), readout: document.getElementById('readout').textContent.split('\\n').slice(0, 3) };
       })()`);
       console.log(`smoke: camera ${JSON.stringify(status)}`);
       if (status.error) return app.exit(1);

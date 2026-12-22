@@ -76,6 +76,8 @@ async function main(): Promise<void> {
   window.addEventListener('resize', layout);
   rig.adjust = dials.adjust;
 
+  const delegate = new URLSearchParams(location.search).get('delegate') === 'cpu' ? 'CPU' : 'GPU';
+
   // Input: the camera when it is on, the pointer otherwise.
   let tracker: Tracker | null = null;
   let lastReading: FaceReading | null = null;
@@ -110,7 +112,7 @@ async function main(): Promise<void> {
         if (!reading) return;
         lastReading = reading;
         lastSeen = performance.now() / 1000;
-      });
+      }, delegate);
       cameraBtn.textContent = '카메라 끄기';
       neutralBtn.disabled = false;
       setStatus('카메라로 움직이는 중');
@@ -126,6 +128,9 @@ async function main(): Promise<void> {
   mirrorBox.addEventListener('change', () => preview.classList.toggle('mirror', mirrorBox.checked));
 
   let previous = performance.now();
+  let renderFps = 0;
+  let renderFrames = 0;
+  let renderWindow = previous;
   function frame(now: number): void {
     const dt = Math.min(Math.max((now - previous) / 1000, 0), 0.05);
     previous = now;
@@ -138,9 +143,20 @@ async function main(): Promise<void> {
     dials.step(dt);
     rig.advance(dt);
     renderer.render({ container: stage });
-    readout.textContent = Object.entries(dials.values)
-      .map(([axis, value]) => `${axis.padEnd(6)} ${(value >= 0 ? '+' : '−') + Math.abs(value).toFixed(1)}`)
-      .join('\n');
+    renderFrames += 1;
+    if (now - renderWindow >= 1000) {
+      renderFps = (renderFrames * 1000) / (now - renderWindow);
+      renderFrames = 0;
+      renderWindow = now;
+    }
+    const stats = tracker?.stats();
+    readout.textContent = [
+      `화면 ${renderFps.toFixed(0)} fps`,
+      ...(stats ? [`카메라 ${stats.fps.toFixed(0)} fps · 인식 ${stats.detectMs.toFixed(1)} ms`,
+        `${stats.width}×${stats.height} · ${stats.delegate}`] : []),
+      ...Object.entries(dials.values)
+        .map(([axis, value]) => `${axis.padEnd(6)} ${(value >= 0 ? '+' : '−') + Math.abs(value).toFixed(1)}`),
+    ].join('\n');
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
