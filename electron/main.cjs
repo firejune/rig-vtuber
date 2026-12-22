@@ -37,6 +37,8 @@ app.whenReady().then(() => {
     height: 980,
     // Transparent from creation: the page paints its own background unless the user picks a transparent stage.
     transparent: true,
+    // Keeps the macOS window buttons over the page's own drag strip.
+    titleBarStyle: 'hiddenInset',
     backgroundColor: '#00000000',
     show: !smokeOut,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true },

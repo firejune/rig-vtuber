@@ -10,7 +10,11 @@
   body { --stage-bg: #20232a; }
   body[data-bg="green"] { --stage-bg: #00ff00; }
   body[data-bg="transparent"] { --stage-bg: transparent; }
-  #stage { position: fixed; inset: 0 344px 0 0; background: var(--stage-bg); }
+  /* The window has no native title bar (it is created transparent), so this strip is the drag handle. */
+  #titlebar { position: fixed; top: 0; left: 0; right: 0; height: 30px; box-sizing: border-box; padding-left: 80px;
+    display: flex; align-items: center; background: #171a20; color: #aab0bd; -webkit-app-region: drag; user-select: none; }
+  body.broadcast #titlebar { display: none; }
+  #stage { position: fixed; inset: 30px 344px 0 0; background: var(--stage-bg); }
   /* Broadcast mode: the rig fills the window. The panel moves off-screen, still laid out, so the camera keeps running. */
   body.broadcast #stage { inset: 0; -webkit-app-region: drag; }
   body.broadcast #panel { transform: translateX(400px); }
@@ -20,7 +24,7 @@
   #output { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid #262a33; }
   #output select { font: inherit; color: inherit; background: #343946; border: 0; border-radius: 4px; padding: 4px 6px; }
   #stage canvas { display: block; }
-  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 344px; box-sizing: border-box; padding: 12px;
+  #panel { position: fixed; top: 30px; right: 0; bottom: 0; width: 344px; box-sizing: border-box; padding: 12px;
     display: flex; flex-direction: column; gap: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #343946 transparent; background: #171a20; }
   #camera-view { position: relative; width: 100%; aspect-ratio: 4 / 3; flex: none; border-radius: 6px; overflow: hidden; background: #111317; }
   #camera-view.mirror { transform: scaleX(-1); }
@@ -46,6 +50,7 @@
 </style>
 </head>
 <body>
+<div id="titlebar">rig-vtuber</div>
 <div id="stage"></div>
 <div id="hint">Esc를 누르면 패널이 돌아와요</div>
 <div id="panel">
