@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>rig-vtuber</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #20232a; color: #e6e8ec;
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", sans-serif; }
+  #stage { position: fixed; inset: 0; }
+  #stage canvas { display: block; }
+  #panel { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 10px; align-items: flex-end; }
+  #preview { width: 160px; height: 120px; border-radius: 6px; background: #111317; object-fit: cover; }
+  #preview.mirror { transform: scaleX(-1); }
+  #controls { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 6px;
+    background: rgba(17, 19, 23, 0.85); min-width: 200px; }
+  #controls button { font: inherit; color: inherit; background: #343946; border: 0; border-radius: 4px;
+    padding: 6px 10px; cursor: pointer; }
+  #controls button:hover { background: #424859; }
+  #controls button:disabled { opacity: 0.5; cursor: default; }
+  #status { color: #aab0bd; }
+  #status.error { color: #ff8f7a; }
+  #readout { font-variant-numeric: tabular-nums; color: #aab0bd; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="panel">
+  <video id="preview" class="mirror" muted playsinline></video>
+  <div id="controls">
+    <div id="status">모델을 불러오는 중</div>
+    <button id="camera" disabled>카메라 켜기</button>
+    <button id="neutral" disabled>지금 자세를 정면으로</button>
+    <label><input id="mirror" type="checkbox" checked /> 거울처럼 움직이기</label>
+    <div id="readout"></div>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

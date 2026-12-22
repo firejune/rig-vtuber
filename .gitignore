@@ -1,0 +1,5 @@
+node_modules/
+dist/
+public/tracker/
+smoke.png
+.DS_Store

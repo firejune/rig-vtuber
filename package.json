@@ -1,0 +1,31 @@
+{
+  "name": "rig-vtuber",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drive a rig-c character from a webcam: head motion, gaze and (later) expression.",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "postinstall": "node scripts/fetch-tracker-assets.mjs",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "dev:web": "vite",
+    "smoke": "vite build && electron . --smoke=smoke.png",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
+    "@rig-c/pixi": "0.1.5",
+    "@rig-c/play": "1.21.0",
+    "pixi.js": "8.22.0",
+    "rig-c": "2.79.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "electron": "45.8.2",
+    "typescript": "^5.9.0",
+    "vite": "8.4.5"
+  },
+  "trustedDependencies": ["electron"]
+}

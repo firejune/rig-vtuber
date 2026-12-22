@@ -1,0 +1,72 @@
+const { app, BrowserWindow, ipcMain, net, protocol, session, systemPreferences } = require('electron');
+const { writeFileSync } = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const dist = path.join(__dirname, '..', 'dist');
+const smokeArg = process.argv.find((a) => a.startsWith('--smoke='));
+const smokeOut = smokeArg ? path.resolve(smokeArg.slice('--smoke='.length)) : null;
+
+// The smoke run opens Chromium's synthetic camera, so the tracker path runs without a device or a prompt.
+if (smokeOut) {
+  app.commandLine.appendSwitch('use-fake-device-for-media-stream');
+  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+}
+
+// A real origin (not file://) so fetch, WASM streaming and the camera all behave as on the web.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
+
+app.whenReady().then(() => {
+  protocol.handle('app', (request) => {
+    const pathname = decodeURIComponent(new URL(request.url).pathname);
+    const file = path.normalize(path.join(dist, pathname === '/' ? 'index.html' : pathname));
+    if (file !== dist && !file.startsWith(dist + path.sep)) return new Response('forbidden', { status: 403 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+
+  // The only permission the page needs is the camera.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'media'));
+  if (process.platform === 'darwin' && !smokeOut) {
+    systemPreferences.askForMediaAccess('camera').catch(() => {});
+  }
+
+  const win = new BrowserWindow({
+    width: 900,
+    height: 1000,
+    backgroundColor: '#20232a',
+    show: !smokeOut,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true },
+  });
+  win.loadURL('app://rig/index.html');
+
+  if (smokeOut) {
+    // Smoke run: wait for the page's ready signal, save one frame, report, quit.
+    const timeout = setTimeout(() => {
+      console.error('smoke: no ready signal within 30 s');
+      app.exit(1);
+    }, 30_000);
+    win.webContents.on('console-message', (event) => console.log(`[page] ${event.message}`));
+    ipcMain.once('rig-vtuber:ready', async (_event, info) => {
+      clearTimeout(timeout);
+      console.log(`smoke: ready ${JSON.stringify(info)}`);
+      if (info && info.error) return app.exit(1);
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      const status = await win.webContents.executeJavaScript(`(async () => {
+        document.getElementById('camera').click();
+        const el = document.getElementById('status');
+        for (let i = 0; i < 100 && el.textContent === '카메라를 여는 중'; i++) await new Promise((r) => setTimeout(r, 100));
+        await new Promise((r) => setTimeout(r, 1500));
+        return { text: el.textContent, error: el.classList.contains('error') };
+      })()`);
+      console.log(`smoke: camera ${JSON.stringify(status)}`);
+      if (status.error) return app.exit(1);
+      writeFileSync(smokeOut, (await win.webContents.capturePage()).toPNG());
+      console.log(`smoke: wrote ${smokeOut}`);
+      app.exit(0);
+    });
+  }
+});
+
+app.on('window-all-closed', () => app.quit());
