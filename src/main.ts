@@ -11,7 +11,10 @@ import { startTracker, type FaceReading, type Tracker } from './tracker.ts';
 
 declare global {
   interface Window {
-    rigVtuber?: { ready(info: unknown): void };
+    rigVtuber?: {
+      ready(info: unknown): void;
+      saveCapture(label: string, pngDataUrl: string, json: string): Promise<string>;
+    };
   }
 }
 
@@ -140,6 +143,7 @@ async function main(): Promise<void> {
       showExpressions(ZERO_EXPRESSIONS);
       cameraBtn.textContent = '카메라 켜기';
       neutralBtn.disabled = true;
+      setCaptureEnabled(false);
       setStatus('포인터로 움직이는 중');
       return;
     }
@@ -155,6 +159,7 @@ async function main(): Promise<void> {
       }, delegate);
       cameraBtn.textContent = '카메라 끄기';
       neutralBtn.disabled = false;
+      setCaptureEnabled(Boolean(window.rigVtuber));
       setStatus('카메라로 움직이는 중');
     } catch (error) {
       setStatus(`카메라를 열지 못했어요: ${error instanceof Error ? error.message : String(error)}`, true);
@@ -165,6 +170,34 @@ async function main(): Promise<void> {
   neutralBtn.addEventListener('click', () => {
     if (lastReading) neutral = { ...lastReading.pose };
   });
+  // Diagnostic capture: the unmirrored camera frame and everything the tracker read from it.
+  const captureButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-capture]')];
+  const setCaptureEnabled = (on: boolean) => captureButtons.forEach((b) => (b.disabled = !on));
+  let countdown: string | null = null;
+  for (const button of captureButtons) {
+    button.addEventListener('click', async () => {
+      if (!tracker || !window.rigVtuber) return;
+      setCaptureEnabled(false);
+      for (let n = 3; n > 0; n--) {
+        countdown = `${button.textContent} 캡처까지 ${n}`;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      const reading = lastReading;
+      const shot = document.createElement('canvas');
+      shot.width = preview.videoWidth;
+      shot.height = preview.videoHeight;
+      shot.getContext('2d')!.drawImage(preview, 0, 0);
+      const saved = await window.rigVtuber.saveCapture(
+        button.dataset.capture!,
+        shot.toDataURL('image/png'),
+        JSON.stringify({ label: button.dataset.capture, width: shot.width, height: shot.height, ...reading }),
+      );
+      countdown = `저장: ${saved.split('/').pop()}`;
+      setTimeout(() => (countdown = null), 2000);
+      setCaptureEnabled(tracker !== null);
+    });
+  }
+
   mirrorBox.addEventListener('change', () => cameraView.classList.toggle('mirror', mirrorBox.checked));
 
   let previous = performance.now();
@@ -177,7 +210,8 @@ async function main(): Promise<void> {
     if (tracker) {
       const seen = lastReading !== null && now / 1000 - lastSeen < LOST_AFTER;
       dials.setTarget(seen ? toRequest(lastReading!.pose, lastReading!.gaze, neutral, mirrorBox.checked) : ZERO_REQUEST);
-      if (!seen && lastReading) setStatus('얼굴을 찾는 중');
+      if (countdown) setStatus(countdown);
+      else if (!seen && lastReading) setStatus('얼굴을 찾는 중');
       else if (seen) setStatus('카메라로 움직이는 중');
     }
     dials.step(dt);

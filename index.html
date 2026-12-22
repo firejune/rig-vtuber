@@ -25,6 +25,9 @@
     padding: 6px 10px; cursor: pointer; }
   #controls button:hover { background: #424859; }
   #controls button:disabled { opacity: 0.5; cursor: default; }
+  #captures { display: flex; flex-direction: column; gap: 4px; color: #aab0bd; }
+  #captures div { display: flex; gap: 4px; }
+  #captures button { flex: 1; padding: 4px 6px; }
   #status { color: #aab0bd; }
   #status.error { color: #ff8f7a; }
   #readout { font-variant-numeric: tabular-nums; color: #aab0bd; white-space: pre; }
@@ -43,6 +46,15 @@
     <button id="neutral" disabled>지금 자세를 정면으로</button>
     <label><input id="mirror" type="checkbox" checked /> 거울처럼 움직이기</label>
     <div id="expressions"></div>
+    <div id="captures">
+      <span>진단 캡처 (3초 뒤 찍음)</span>
+      <div>
+        <button data-capture="neutral" disabled>무표정</button>
+        <button data-capture="mouth-open" disabled>입 벌림</button>
+        <button data-capture="tongue" disabled>혀 내밈</button>
+        <button data-capture="smile" disabled>웃음</button>
+      </div>
+    </div>
     <div id="readout"></div>
   </div>
 </div>

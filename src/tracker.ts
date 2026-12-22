@@ -11,6 +11,8 @@ export interface FaceReading {
   expressions: Expressions;
   /** Face mesh points, x and y normalized to the camera image. */
   landmarks: readonly NormalizedLandmark[];
+  /** Every blendshape score as the model reported it, by name. */
+  shapes: Record<string, number>;
 }
 
 export interface TrackerStats {
@@ -125,6 +127,7 @@ export async function startTracker(
           gaze: gazeFromBlendshapes(shapes),
           expressions: expressionsFromBlendshapes(shapes, tongue),
           landmarks,
+          shapes: Object.fromEntries(shapes.map((c) => [c.categoryName, c.score])),
         };
       }
       const t1 = performance.now();

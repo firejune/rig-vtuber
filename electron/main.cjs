@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, net, protocol, session, systemPreferences } = require('electron');
-const { writeFileSync } = require('node:fs');
+const { mkdirSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -68,6 +68,16 @@ app.whenReady().then(() => {
       app.exit(0);
     });
   }
+});
+
+// Diagnostic captures: one camera frame plus what the tracker read from it, kept on this machine only.
+ipcMain.handle('rig-vtuber:capture', (_event, label, pngDataUrl, json) => {
+  const dir = path.join(__dirname, '..', 'captures');
+  mkdirSync(dir, { recursive: true });
+  const name = `${String(label).replace(/[^a-z0-9-]/gi, '')}-${Date.now()}`;
+  writeFileSync(path.join(dir, `${name}.png`), Buffer.from(String(pngDataUrl).split(',')[1], 'base64'));
+  writeFileSync(path.join(dir, `${name}.json`), String(json));
+  return path.join(dir, name);
 });
 
 app.on('window-all-closed', () => app.quit());
