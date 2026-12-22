@@ -164,3 +164,38 @@ export function tongueScore(belowLip: Rgb, cheek: Rgb, mouthOpen: number): numbe
   const excess = redness(belowLip) - redness(cheek) - TONGUE_FLOOR;
   return Math.max(0, Math.min(1, excess / TONGUE_SPAN));
 }
+
+export interface Point { x: number; y: number }
+
+/** Face mesh indices. "Left" is the subject's left eye, which sits at image right in the unmirrored frame. */
+export const PUPIL_LEFT = 473, PUPIL_RIGHT = 468;
+const EYE_LEFT_INNER = 362, EYE_LEFT_OUTER = 263, EYE_RIGHT_OUTER = 33, EYE_RIGHT_INNER = 133;
+
+/** Pupil travel along the eye, as a share of eye width, that reads as a gaze of 0.6 (a full dial). */
+export const PUPIL_SPAN = 0.15;
+
+/**
+ * Where the pupil sits between the eye corners. `along` is 0 at the midpoint and grows toward
+ * `to`; `across` is the perpendicular offset, positive toward image down. Both are shares of eye width.
+ */
+export function pupilOffset(pupil: Point, from: Point, to: Point, aspect: number): { along: number; across: number } {
+  const ax = (to.x - from.x) * aspect, ay = to.y - from.y;
+  const px = (pupil.x - from.x) * aspect, py = pupil.y - from.y;
+  const len2 = ax * ax + ay * ay;
+  if (!(len2 > 0)) return { along: 0, across: 0 };
+  return { along: (px * ax + py * ay) / len2 - 0.5, across: (ax * py - ay * px) / len2 };
+}
+
+/**
+ * Gaze from the pupil centres. `left` is on the same scale as `gazeFromBlendshapes` (0.6 is a full dial);
+ * `up` is the raw perpendicular share, kept for reading only since eyelids move the corner line.
+ * `aspect` is the camera image's width over height.
+ */
+export function gazeFromPupils(landmarks: readonly Point[], aspect: number): Gaze | null {
+  const need = [PUPIL_LEFT, PUPIL_RIGHT, EYE_LEFT_INNER, EYE_LEFT_OUTER, EYE_RIGHT_OUTER, EYE_RIGHT_INNER];
+  if (need.some((i) => !landmarks[i])) return null;
+  // Each eye is measured from its image-left corner to its image-right corner.
+  const l = pupilOffset(landmarks[PUPIL_LEFT], landmarks[EYE_LEFT_INNER], landmarks[EYE_LEFT_OUTER], aspect);
+  const r = pupilOffset(landmarks[PUPIL_RIGHT], landmarks[EYE_RIGHT_OUTER], landmarks[EYE_RIGHT_INNER], aspect);
+  return { left: (((l.along + r.along) / 2) / PUPIL_SPAN) * 0.6, up: -(l.across + r.across) / 2 };
+}

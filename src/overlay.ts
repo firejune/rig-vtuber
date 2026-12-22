@@ -1,5 +1,6 @@
 /** Draws the tracked face mesh over the camera preview. */
 import { FaceLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { PUPIL_LEFT, PUPIL_RIGHT } from './face-math.ts';
 
 type Connection = { start: number; end: number };
 
@@ -37,5 +38,14 @@ export function drawOverlay(canvas: HTMLCanvasElement, landmarks: readonly Norma
       ctx.lineTo(b.x * w, b.y * h);
     }
     ctx.stroke();
+  }
+  // Pupil centres.
+  ctx.fillStyle = '#ffe27a';
+  for (const index of [PUPIL_LEFT, PUPIL_RIGHT]) {
+    const p = landmarks[index];
+    if (!p) continue;
+    ctx.beginPath();
+    ctx.arc(p.x * w, p.y * h, 2.5 * ratio, 0, Math.PI * 2);
+    ctx.fill();
   }
 }

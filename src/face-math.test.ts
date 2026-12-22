@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
-  expressionsFromBlendshapes, gazeFromBlendshapes, poseFromMatrix, tongueScore, toRequest, ZERO_POSE,
+  expressionsFromBlendshapes, gazeFromBlendshapes, gazeFromPupils, pupilOffset, poseFromMatrix, tongueScore, toRequest, ZERO_POSE,
 } from './face-math.ts';
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -99,4 +99,27 @@ test('tongue needs an open mouth and a patch redder than the cheeks', () => {
   expect(tongueScore(tongue, skin, 0.05)).toBe(0);
   // Brightness alone does not move the score.
   expect(tongueScore([100, 80, 70], skin, 0.5)).toBe(0);
+});
+
+test('pupil offset is zero at the midpoint and independent of image aspect', () => {
+  const o = pupilOffset({ x: 0.5, y: 0.5 }, { x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 }, 4 / 3);
+  expect(o.along).toBeCloseTo(0, 9);
+  expect(o.across).toBeCloseTo(0, 9);
+  const shifted = pupilOffset({ x: 0.53, y: 0.5 }, { x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 }, 4 / 3);
+  expect(shifted.along).toBeCloseTo(0.15, 9);
+  // Below the corner line by 10% of eye width, in pixels: 0.2 * (4/3) * 0.1 of image height.
+  const below = pupilOffset({ x: 0.5, y: 0.5 + 0.2 * (4 / 3) * 0.1 }, { x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 }, 4 / 3);
+  expect(below.across).toBeCloseTo(0.1, 9);
+});
+
+test('pupils shifted toward image right read as looking to the subject\'s left', () => {
+  const lm: { x: number; y: number }[] = [];
+  // Subject's right eye at image left, subject's left eye at image right.
+  lm[33] = { x: 0.30, y: 0.4 }; lm[133] = { x: 0.40, y: 0.4 };
+  lm[362] = { x: 0.60, y: 0.4 }; lm[263] = { x: 0.70, y: 0.4 };
+  lm[468] = { x: 0.365, y: 0.4 }; lm[473] = { x: 0.665, y: 0.4 };
+  const g = gazeFromPupils(lm, 4 / 3)!;
+  expect(g.left).toBeCloseTo(0.6, 6);
+  expect(g.up).toBeCloseTo(0, 9);
+  expect(gazeFromPupils([], 4 / 3)).toBeNull();
 });

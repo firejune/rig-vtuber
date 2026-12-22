@@ -1,13 +1,15 @@
 /** Webcam -> MediaPipe Face Landmarker -> head pose, gaze and expressions, one reading per video frame. */
 import { FaceLandmarker, FilesetResolver, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import {
-  expressionsFromBlendshapes, gazeFromBlendshapes, poseFromMatrix, tongueScore,
+  expressionsFromBlendshapes, gazeFromBlendshapes, gazeFromPupils, poseFromMatrix, tongueScore,
   type Expressions, type Gaze, type HeadPose, type Rgb,
 } from './face-math.ts';
 
 export interface FaceReading {
   pose: HeadPose;
   gaze: Gaze;
+  /** Gaze measured from the pupil centres between the eye corners; null when those points are missing. */
+  pupils: Gaze | null;
   expressions: Expressions;
   /** Face mesh points, x and y normalized to the camera image. */
   landmarks: readonly NormalizedLandmark[];
@@ -125,6 +127,7 @@ export async function startTracker(
         reading = {
           pose: poseFromMatrix(matrix),
           gaze: gazeFromBlendshapes(shapes),
+          pupils: gazeFromPupils(landmarks, video.videoWidth / Math.max(1, video.videoHeight)),
           expressions: expressionsFromBlendshapes(shapes, tongue),
           landmarks,
           shapes: Object.fromEntries(shapes.map((c) => [c.categoryName, c.score])),

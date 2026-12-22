@@ -122,6 +122,7 @@ async function main(): Promise<void> {
   let lastReading: FaceReading | null = null;
   let lastSeen = -Infinity;
   let neutral: HeadPose = ZERO_POSE;
+  let neutralPupil = 0;
 
   window.addEventListener('pointermove', (event) => {
     if (tracker) return;
@@ -169,7 +170,9 @@ async function main(): Promise<void> {
     }
   });
   neutralBtn.addEventListener('click', () => {
-    if (lastReading) neutral = { ...lastReading.pose };
+    if (!lastReading) return;
+    neutral = { ...lastReading.pose };
+    neutralPupil = lastReading.pupils?.left ?? 0;
   });
   // Diagnostic capture: the unmirrored camera frame and everything the tracker read from it.
   const captureButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-capture]')];
@@ -210,7 +213,14 @@ async function main(): Promise<void> {
     previous = now;
     if (tracker) {
       const seen = lastReading !== null && now / 1000 - lastSeen < LOST_AFTER;
-      dials.setTarget(seen ? toRequest(lastReading!.pose, lastReading!.gaze, neutral, mirrorBox.checked) : ZERO_REQUEST);
+      if (seen) {
+        // Horizontal gaze follows the pupils; vertical stays on the blendshapes, as eyelids move the corner line.
+        const r = lastReading!;
+        const gaze = r.pupils ? { left: r.pupils.left - neutralPupil, up: r.gaze.up } : r.gaze;
+        dials.setTarget(toRequest(r.pose, gaze, neutral, mirrorBox.checked));
+      } else {
+        dials.setTarget(ZERO_REQUEST);
+      }
       if (countdown) setStatus(countdown);
       else if (!seen && lastReading) setStatus('얼굴을 찾는 중');
       else if (seen) setStatus('카메라로 움직이는 중');
@@ -229,6 +239,7 @@ async function main(): Promise<void> {
       `화면 ${renderFps.toFixed(0)} fps`,
       ...(stats ? [`카메라 ${stats.fps.toFixed(0)} fps · 인식 ${stats.detectMs.toFixed(1)} ms`,
         `${stats.width}×${stats.height} · ${stats.delegate}`] : []),
+      ...(tracker && lastReading?.pupils ? [`동공 좌우 ${(lastReading.pupils.left - neutralPupil).toFixed(2)} · 상하 ${lastReading.pupils.up.toFixed(2)}`] : []),
       ...Object.entries(dials.values)
         .map(([axis, value]) => `${axis.padEnd(6)} ${(value >= 0 ? '+' : '−') + Math.abs(value).toFixed(1)}`),
     ].join('\n');
