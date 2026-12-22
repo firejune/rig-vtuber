@@ -3,6 +3,7 @@ import { loadModel } from '@rig-c/play';
 import { PixiRig } from '@rig-c/pixi';
 import { readModel } from 'rig-c/core';
 import { FaceDials, readBindings } from './dials.ts';
+import { FaceBones } from './face-bones.ts';
 import {
   EXPRESSION_THRESHOLDS, toRequest, ZERO_EXPRESSIONS, ZERO_POSE, ZERO_REQUEST, type Expressions, type HeadPose,
 } from './face-math.ts';
@@ -78,6 +79,7 @@ async function main(): Promise<void> {
 
   const { bindings, skipped } = readBindings(doc);
   const dials = new FaceDials(doc, bindings);
+  const faceBones = new FaceBones(JSON.parse(modelText).bones);
 
   const renderer = new WebGLRenderer();
   await renderer.init({
@@ -113,7 +115,10 @@ async function main(): Promise<void> {
   }
   layout();
   window.addEventListener('resize', layout);
-  rig.adjust = dials.adjust;
+  rig.adjust = (bones) => {
+    dials.adjust(bones);
+    faceBones.adjust(bones);
+  };
 
   const delegate = new URLSearchParams(location.search).get('delegate') === 'cpu' ? 'CPU' : 'GPU';
 
@@ -204,6 +209,14 @@ async function main(): Promise<void> {
 
   mirrorBox.addEventListener('change', () => cameraView.classList.toggle('mirror', mirrorBox.checked));
 
+  // Test hook: hold a fixed set of expressions on the rig without a camera.
+  let debugExpressions: Expressions | null = null;
+  (window as unknown as { rigVtuberDebug: unknown }).rigVtuberDebug = {
+    setExpressions: (e: Partial<Expressions> | null) => {
+      debugExpressions = e ? { ...ZERO_EXPRESSIONS, ...e } : null;
+    },
+  };
+
   let previous = performance.now();
   let renderFps = 0;
   let renderFrames = 0;
@@ -218,14 +231,20 @@ async function main(): Promise<void> {
         const r = lastReading!;
         const gaze = r.pupils ? { left: r.pupils.left - neutralPupil, up: r.gaze.up } : r.gaze;
         dials.setTarget(toRequest(r.pose, gaze, neutral, mirrorBox.checked));
+        faceBones.setExpressions(r.expressions, mirrorBox.checked);
       } else {
         dials.setTarget(ZERO_REQUEST);
+        faceBones.setExpressions(ZERO_EXPRESSIONS, mirrorBox.checked);
       }
       if (countdown) setStatus(countdown);
       else if (!seen && lastReading) setStatus('얼굴을 찾는 중');
       else if (seen) setStatus('카메라로 움직이는 중');
     }
+    // The camera owns the face bones while it is on; otherwise the idle loop's own blink plays.
+    faceBones.active = tracker !== null || debugExpressions !== null;
+    if (debugExpressions) faceBones.setExpressions(debugExpressions, false);
     dials.step(dt);
+    faceBones.step(dt);
     rig.advance(dt);
     renderer.render({ container: stage });
     renderFrames += 1;
@@ -249,7 +268,7 @@ async function main(): Promise<void> {
 
   cameraBtn.disabled = false;
   setStatus(skipped.length ? `포인터로 움직이는 중 · 못 쓴 다이얼: ${skipped.join(', ')}` : '포인터로 움직이는 중');
-  window.rigVtuber?.ready({ dials: Object.keys(bindings), skipped, animations: assets.animations.map((a) => a.name) });
+  window.rigVtuber?.ready({ dials: Object.keys(bindings), skipped, faceBones: faceBones.bound, animations: assets.animations.map((a) => a.name) });
 }
 
 main().catch((error) => {

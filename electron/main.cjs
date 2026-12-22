@@ -53,6 +53,15 @@ app.whenReady().then(() => {
       console.log(`smoke: ready ${JSON.stringify(info)}`);
       if (info && info.error) return app.exit(1);
       await new Promise((resolve) => setTimeout(resolve, 800));
+      // --expr='{"blinkLeft":1}' holds expressions on the rig for the saved frame instead of opening the camera.
+      const exprArg = process.argv.find((a) => a.startsWith('--expr='));
+      if (exprArg) {
+        await win.webContents.executeJavaScript(`window.rigVtuberDebug.setExpressions(${exprArg.slice(7)})`);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        writeFileSync(smokeOut, (await win.webContents.capturePage()).toPNG());
+        console.log(`smoke: wrote ${smokeOut}`);
+        return app.exit(0);
+      }
       const status = await win.webContents.executeJavaScript(`(async () => {
         document.getElementById('camera').click();
         const el = document.getElementById('status');
