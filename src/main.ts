@@ -15,6 +15,8 @@ declare global {
     rigVtuber?: {
       ready(info: unknown): void;
       saveCapture(label: string, pngDataUrl: string, json: string): Promise<string>;
+      setAlwaysOnTop(on: boolean): void;
+      setShadow(on: boolean): void;
     };
   }
 }
@@ -88,7 +90,7 @@ async function main(): Promise<void> {
     resolution: Math.min(window.devicePixelRatio || 1, 2),
     autoDensity: true,
     antialias: true,
-    backgroundColor: 0x20232a,
+    backgroundAlpha: 0,
   });
   stageEl.append(renderer.canvas);
 
@@ -179,6 +181,34 @@ async function main(): Promise<void> {
     neutral = { ...lastReading.pose };
     neutralPupil = lastReading.pupils?.left ?? 0;
   });
+  // Output: stage background, always-on-top, and broadcast mode (rig only, panel hidden).
+  const backgroundSelect = $<HTMLSelectElement>('background');
+  const onTopBox = $<HTMLInputElement>('on-top');
+  const hint = $('hint');
+  backgroundSelect.addEventListener('change', () => {
+    document.body.dataset.bg = backgroundSelect.value;
+    // A window shadow would outline the transparent stage.
+    window.rigVtuber?.setShadow(backgroundSelect.value !== 'transparent');
+  });
+  onTopBox.addEventListener('change', () => window.rigVtuber?.setAlwaysOnTop(onTopBox.checked));
+  function setBroadcast(on: boolean): void {
+    document.body.classList.toggle('broadcast', on);
+    layout();
+    hint.classList.toggle('show', on);
+    if (on) setTimeout(() => hint.classList.remove('show'), 2500);
+  }
+  $('broadcast').addEventListener('click', () => setBroadcast(true));
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') setBroadcast(false);
+  });
+  (window as unknown as { rigVtuberOutput: unknown }).rigVtuberOutput = {
+    set: (bg: string, broadcast: boolean) => {
+      backgroundSelect.value = bg;
+      backgroundSelect.dispatchEvent(new Event('change'));
+      setBroadcast(broadcast);
+    },
+  };
+
   // Diagnostic capture: the unmirrored camera frame and everything the tracker read from it.
   const captureButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-capture]')];
   const setCaptureEnabled = (on: boolean) => captureButtons.forEach((b) => (b.disabled = !on));

@@ -35,11 +35,16 @@ app.whenReady().then(() => {
   const win = new BrowserWindow({
     width: 1180,
     height: 980,
-    backgroundColor: '#20232a',
+    // Transparent from creation: the page paints its own background unless the user picks a transparent stage.
+    transparent: true,
+    backgroundColor: '#00000000',
     show: !smokeOut,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true },
   });
   win.loadURL(`app://rig/index.html${process.argv.includes('--cpu') ? '?delegate=cpu' : ''}`);
+
+  ipcMain.on('rig-vtuber:on-top', (_event, on) => win.setAlwaysOnTop(Boolean(on), 'floating'));
+  ipcMain.on('rig-vtuber:shadow', (_event, on) => win.setHasShadow(Boolean(on)));
 
   if (smokeOut) {
     // Smoke run: wait for the page's ready signal, save one frame, report, quit.
@@ -54,6 +59,17 @@ app.whenReady().then(() => {
       if (info && info.error) return app.exit(1);
       await new Promise((resolve) => setTimeout(resolve, 800));
       // --expr='{"blinkLeft":1}' holds expressions on the rig for the saved frame instead of opening the camera.
+      // --output=green or --output=transparent switches to broadcast mode with that background for the saved frame.
+      const outputArg = process.argv.find((a) => a.startsWith('--output='));
+      if (outputArg) {
+        await win.webContents.executeJavaScript(`window.rigVtuberOutput.set(${JSON.stringify(outputArg.slice(9))}, true)`);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        const image = await win.webContents.capturePage();
+        writeFileSync(smokeOut, image.toPNG());
+        const corner = image.toBitmap().subarray(0, 4);
+        console.log(`smoke: output ${outputArg.slice(9)} corner pixel BGRA ${Array.from(corner).join(',')}`);
+        return app.exit(0);
+      }
       const exprArg = process.argv.find((a) => a.startsWith('--expr='));
       if (exprArg) {
         await win.webContents.executeJavaScript(`window.rigVtuberDebug.setExpressions(${exprArg.slice(7)})`);
