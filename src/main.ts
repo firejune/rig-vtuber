@@ -8,6 +8,8 @@ import {
   EXPRESSION_THRESHOLDS, toRequest, ZERO_EXPRESSIONS, ZERO_POSE, ZERO_REQUEST, type Expressions, type HeadPose,
 } from './face-math.ts';
 import { drawOverlay } from './overlay.ts';
+import { DEFAULT_PRESETS, eyeThresholds, PresetEngine, type Calibration, type PresetDef, type PresetFile } from './presets.ts';
+import { loadCalibration, Wizard } from './wizard.ts';
 import { startTracker, type FaceReading, type Tracker } from './tracker.ts';
 
 declare global {
@@ -130,6 +132,7 @@ async function main(): Promise<void> {
   let lastSeen = -Infinity;
   let neutral: HeadPose = ZERO_POSE;
   let neutralPupil = 0;
+  const lastSeenNow = () => tracker !== null && lastReading !== null && performance.now() / 1000 - lastSeen < LOST_AFTER;
 
   window.addEventListener('pointermove', (event) => {
     if (tracker) return;
@@ -153,6 +156,10 @@ async function main(): Promise<void> {
       cameraBtn.textContent = '카메라 켜기';
       neutralBtn.disabled = true;
       setCaptureEnabled(false);
+      wizardBtn.disabled = true;
+      wizard.close();
+      drivePreset(engine.update(null, performance.now()).active);
+      showPresets(null, {});
       setStatus('포인터로 움직이는 중');
       return;
     }
@@ -169,6 +176,7 @@ async function main(): Promise<void> {
       cameraBtn.textContent = '카메라 끄기';
       neutralBtn.disabled = false;
       setCaptureEnabled(Boolean(window.rigVtuber));
+      wizardBtn.disabled = false;
       setStatus('카메라로 움직이는 중');
     } catch (error) {
       setStatus(`카메라를 열지 못했어요: ${error instanceof Error ? error.message : String(error)}`, true);
@@ -181,6 +189,66 @@ async function main(): Promise<void> {
     neutral = { ...lastReading.pose };
     neutralPupil = lastReading.pupils?.left ?? 0;
   });
+  // Presets: the character's preset file (built-in defaults when the model ships none) and the person's calibration.
+  const presetFile: PresetFile = await fetch(new URL('./model/presets.json', document.baseURI).href)
+    .then((res) => (res.ok ? res.json() : DEFAULT_PRESETS))
+    .catch(() => DEFAULT_PRESETS);
+  let calibration: Calibration | null = loadCalibration();
+  const engine = new PresetEngine(presetFile, calibration);
+  // A preset's animation layers on track 1 over the idle loop, which needs the player's multi-track mixer.
+  const animationNames = new Set(rig.composed ? assets.animations.map((a) => a.name) : []);
+  const presetActiveEl = $('preset-active');
+  const presetScoresEl = $('preset-scores');
+  const presetRows = new Map<string, { label: HTMLElement; fill: HTMLElement }>();
+  for (const def of presetFile.presets) {
+    const label = document.createElement('span');
+    const playable = def.drive ? animationNames.has(def.drive.name) : false;
+    label.textContent = def.label;
+    if (!playable) {
+      label.classList.add('missing');
+      label.title = def.drive ? `리그에 ${def.drive.name} 애니메이션이 없어서 감지만 해요` : '연결된 애니메이션이 없어요';
+    }
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const fill = document.createElement('i');
+    bar.append(fill);
+    presetScoresEl.append(label, bar);
+    presetRows.set(def.id, { label, fill });
+  }
+  function applyCalibration(next: Calibration | null): void {
+    calibration = next;
+    engine.setCalibration(next);
+    faceBones.thresholds = {
+      left: eyeThresholds(presetFile, next, 'eyeBlinkLeft'),
+      right: eyeThresholds(presetFile, next, 'eyeBlinkRight'),
+    };
+  }
+  applyCalibration(calibration);
+
+  let playing: PresetDef | null = null;
+  function drivePreset(active: PresetDef | null): void {
+    if (active === playing) return;
+    const was = playing?.drive, now = active?.drive;
+    playing = active;
+    faceBones.browMuted = Boolean(active?.mutes?.includes('brow'));
+    if (now && animationNames.has(now.name)) {
+      rig.play(now.name, { track: 1, loop: now.mode === 'hold', mix: (now.mixMs ?? 0) / 1000 });
+    } else if (was && animationNames.has(was.name)) {
+      rig.clear(1, { mix: (was.mixMs ?? 0) / 1000 });
+    }
+  }
+  function showPresets(active: PresetDef | null, scores: Record<string, number>): void {
+    presetActiveEl.textContent = !calibration ? '맞추기 전' : active ? active.label : '없음';
+    for (const [id, row] of presetRows) {
+      row.fill.style.width = `${(Math.max(0, Math.min(1, scores[id] ?? 0)) * 100).toFixed(0)}%`;
+      row.label.classList.toggle('on', active?.id === id);
+    }
+  }
+
+  const wizard = new Wizard(presetFile, () => (lastSeenNow() ? lastReading!.shapes : null), applyCalibration);
+  const wizardBtn = $<HTMLButtonElement>('wizard-open');
+  wizardBtn.addEventListener('click', () => wizard.open(calibration));
+
   // Output: stage background, always-on-top, and broadcast mode (rig only, panel hidden).
   const backgroundSelect = $<HTMLSelectElement>('background');
   const onTopBox = $<HTMLInputElement>('on-top');
@@ -262,7 +330,12 @@ async function main(): Promise<void> {
         const gaze = r.pupils ? { left: r.pupils.left - neutralPupil, up: r.gaze.up } : r.gaze;
         dials.setTarget(toRequest(r.pose, gaze, neutral, mirrorBox.checked));
         faceBones.setExpressions(r.expressions, mirrorBox.checked);
+        const state = engine.update(r.shapes, now);
+        drivePreset(state.active);
+        showPresets(state.active, state.scores);
       } else {
+        drivePreset(engine.update(null, now).active);
+        showPresets(null, {});
         dials.setTarget(ZERO_REQUEST);
         faceBones.setExpressions(ZERO_EXPRESSIONS, mirrorBox.checked);
       }

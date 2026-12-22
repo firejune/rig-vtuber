@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, net, protocol, session, systemPreferences } = require('electron');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { existsSync, mkdirSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -23,6 +23,8 @@ app.whenReady().then(() => {
     const pathname = decodeURIComponent(new URL(request.url).pathname);
     const file = path.normalize(path.join(dist, pathname === '/' ? 'index.html' : pathname));
     if (file !== dist && !file.startsWith(dist + path.sep)) return new Response('forbidden', { status: 403 });
+    // An optional file the page probes for (the model's presets.json) is a plain 404, not a network error.
+    if (!existsSync(file)) return new Response('not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
 
@@ -71,6 +73,20 @@ app.whenReady().then(() => {
         const corner = image.toBitmap().subarray(0, 4);
         console.log(`smoke: output ${outputArg.slice(9)} corner pixel BGRA ${Array.from(corner).join(',')}`);
         return app.exit(0);
+      }
+      // --wizard opens the camera and the calibration wizard for the saved frame.
+      if (process.argv.includes('--wizard')) {
+        const state = await win.webContents.executeJavaScript(`(async () => {
+          document.getElementById('camera').click();
+          const el = document.getElementById('status');
+          for (let i = 0; i < 100 && el.textContent !== '카메라로 움직이는 중' && el.textContent !== '얼굴을 찾는 중'; i++) await new Promise((r) => setTimeout(r, 100));
+          document.getElementById('wizard-open').click();
+          await new Promise((r) => setTimeout(r, 300));
+          return { open: document.getElementById('wizard').classList.contains('open'), step: document.getElementById('wizard-step').textContent, prompt: document.getElementById('wizard-prompt').textContent, presets: document.getElementById('preset-scores').children.length / 2, active: document.getElementById('preset-active').textContent };
+        })()`);
+        console.log(`smoke: wizard ${JSON.stringify(state)}`);
+        writeFileSync(smokeOut, (await win.webContents.capturePage()).toPNG());
+        return app.exit(state.open ? 0 : 1);
       }
       const exprArg = process.argv.find((a) => a.startsWith('--expr='));
       if (exprArg) {

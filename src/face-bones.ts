@@ -12,8 +12,13 @@ export const BLINK_SQUASH = 0.12;
 export const BLINK_BROW_DROP = 1.2;
 /** Brow lift, in rig units, at a full brow raise. */
 export const BROW_RAISE = 9;
-/** How fast the bones follow the reading, per second. A blink lasts ~0.15 s, so this is quick. */
+/** How fast the brows follow the reading, per second. */
 export const EXPRESSION_RATE = 45;
+/** Seconds an eye takes to shut and to reopen: the timing parts keys into the idle blink. */
+export const EYE_CLOSE_S = 0.07;
+export const EYE_OPEN_S = 0.16;
+
+export interface EyeThresholds { enter: number; exit: number }
 
 interface FaceBoneNames { eyeL: string; eyeR: string; browL: string; browR: string }
 
@@ -23,6 +28,13 @@ export class FaceBones {
   private readonly present: Partial<Record<keyof FaceBoneNames, { name: string; y: number }>> = {};
   private target = { blinkL: 0, blinkR: 0, brow: 0 };
   private value = { blinkL: 0, blinkR: 0, brow: 0 };
+  private closed = { left: false, right: false };
+  /** Blink values at which the subject's left and right eyes count as closed and as open again. */
+  thresholds: { left: EyeThresholds; right: EyeThresholds } = {
+    left: { enter: 0.55, exit: 0.35 }, right: { enter: 0.55, exit: 0.35 },
+  };
+  /** Silences the live brow while a preset owns the face. */
+  browMuted = false;
   active = false;
 
   /** `bones` is the compiled model's bone list (name and setup pose). */
@@ -39,18 +51,25 @@ export class FaceBones {
 
   /** With `mirror`, the user's left eye drives the eye on the viewer's left (the character's right). */
   setExpressions(e: Expressions, mirror: boolean): void {
-    this.target = {
-      blinkL: mirror ? e.blinkRight : e.blinkLeft,
-      blinkR: mirror ? e.blinkLeft : e.blinkRight,
-      brow: e.browUp,
+    // Each eye is a gate: closed above `enter`, open again below `exit`, nothing in between.
+    const gate = (side: 'left' | 'right', value: number) => {
+      const t = this.thresholds[side];
+      this.closed[side] = this.closed[side] ? value > t.exit : value >= t.enter;
+      return this.closed[side] ? 1 : 0;
     };
+    const left = gate('left', e.blinkLeft), right = gate('right', e.blinkRight);
+    this.target = { blinkL: mirror ? right : left, blinkR: mirror ? left : right, brow: e.browUp };
   }
 
   step(dt: number): void {
-    const k = 1 - Math.exp(-EXPRESSION_RATE * Math.max(0, dt));
-    for (const key of ['blinkL', 'blinkR', 'brow'] as const) {
-      this.value[key] += (this.target[key] - this.value[key]) * k;
+    const t = Math.max(0, dt);
+    for (const key of ['blinkL', 'blinkR'] as const) {
+      const toward = this.target[key];
+      const rate = t / (toward > this.value[key] ? EYE_CLOSE_S : EYE_OPEN_S);
+      this.value[key] = toward > this.value[key] ? Math.min(toward, this.value[key] + rate) : Math.max(toward, this.value[key] - rate);
     }
+    const brow = this.browMuted ? 0 : this.target.brow;
+    this.value.brow += (brow - this.value.brow) * (1 - Math.exp(-EXPRESSION_RATE * t));
   }
 
   readonly adjust = (bones: { bone(name: string): object }): void => {
